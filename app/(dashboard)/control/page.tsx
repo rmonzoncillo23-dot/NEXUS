@@ -285,7 +285,7 @@ export default async function ControlIndexPage({ searchParams }: ControlPageProp
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-0">
-                <DimensionRow actionHref={`${selectedProject.href}#wbs`} icon={ListChecks} indicators="Actividades WBS, avance y predecesoras" lastActivity="Última línea base demo revisada" name="Carta Gantt / WBS" status="Atencion" />
+                <DimensionRow actionHref={`/carga-avance?project=${selectedProject.id}`} icon={ListChecks} indicators="Actividades WBS, avance y predecesoras" lastActivity="Ultimo corte operacional disponible" name="Carga de Avance" status="Atencion" />
                 <DimensionRow actionHref={`/projects/${selectedProject.id}/control`} icon={TrendingUp} indicators={`SPI ${formatIndex(selectedProject.spi)} · CPI ${formatIndex(selectedProject.cpi)} · VAC ${formatMoney(selectedProject.vac)}`} lastActivity="Corte de control disponible para carga" name="Costo y Plazo" status={selectedProject.health} />
                 <DimensionRow actionHref={`/projects/${selectedProject.id}/services/ito`} icon={HardHat} indicators={`Inspecciones ${selectedProject.type === "demo" ? selectedProject.issues : 0} · Desviaciones abiertas`} lastActivity="Última inspección / desviación consolidada" name="Terreno / ITO" status={selectedProject.issues > 10 ? "Atencion" : "Operativo"} />
                 <DimensionRow actionHref={`/projects/${selectedProject.id}/services/ito?tab=quality`} icon={ClipboardCheck} indicators="QC, protocolos, PIE, HP/WP, PNC y NC" lastActivity="Registros QC pendientes de revisión" name="Calidad" status={selectedProject.issues > 8 ? "Atencion" : "Operativo"} />
@@ -304,11 +304,11 @@ export default async function ControlIndexPage({ searchParams }: ControlPageProp
                 </CardHeader>
                 <CardContent className="grid gap-3 sm:grid-cols-2">
                   {[
-                    ["Nuevo corte de control", `/projects/${selectedProject.id}/control`],
+                    ["Nuevo corte de control", `/carga-avance?project=${selectedProject.id}`],
                     ["Nueva inspección ITO", `/projects/${selectedProject.id}/services/ito?tab=inspections`],
                     ["Nuevo registro QC", `/projects/${selectedProject.id}/services/ito?tab=quality`],
                     ["Nueva desviación", `/projects/${selectedProject.id}/services/ito?tab=deviations`],
-                    ["Cargar avance WBS", `${selectedProject.href}#wbs`],
+                    ["Cargar avance WBS", `/carga-avance?project=${selectedProject.id}`],
                     ["Cargar HH", `/projects/${selectedProject.id}/control?tab=hours`],
                   ].map(([label, href]) => (
                     <Button asChild className="justify-start" key={label} variant="outline">

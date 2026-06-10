@@ -630,7 +630,7 @@ function DemoProjectControlPage({ project }: { project: DemoPortfolioProject }) 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-xs font-bold uppercase tracking-[0.08em] text-blue-800">
-                Torre de Control del Proyecto
+                Centro de Proyecto en Portfolio
               </p>
               <DemoBadge />
               <DemoHealthBadge health={project.health} />
@@ -821,7 +821,7 @@ function DemoProjectAdminPage({ project }: { project: DemoPortfolioProject }) {
               {project.name}
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              Vista administrativa demo con datos base. La vista ejecutiva vive en Torre de Control.
+              Vista administrativa demo con datos base. La vista ejecutiva vive en Portfolio.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -829,14 +829,14 @@ function DemoProjectAdminPage({ project }: { project: DemoPortfolioProject }) {
               <Link href="/projects">Volver</Link>
             </Button>
             <Button asChild variant="outline">
-              <Link href={`/projects/${project.id}/control`}>
+              <Link href={`/portfolio?project=${project.id}&tab=costo-plazo`}>
                 <LineChart className="h-4 w-4" />
                 Control de Proyecto
               </Link>
             </Button>
             <Button asChild>
-              <Link href={`/projects/${project.id}/control-tower`}>
-                Torre de Control
+              <Link href={`/portfolio?project=${project.id}`}>
+                Abrir en Portfolio
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>
@@ -1015,7 +1015,7 @@ export default async function ProjectDetailPage({
               <Link href="/projects">Volver</Link>
             </Button>
             <Button asChild variant="outline">
-              <Link href={`/projects/${project.id}/control`}>
+              <Link href={`/portfolio?project=${project.id}&tab=costo-plazo`}>
                 <LineChart className="h-4 w-4" />
                 Control de Proyecto
               </Link>

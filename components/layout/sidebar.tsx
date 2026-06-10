@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Gauge,
-  Network,
   Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -13,7 +12,6 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: Gauge },
   { href: "/portfolio", label: "Portfolio", icon: BarChart3 },
-  { href: "/control", label: "Torre de Control", icon: Network },
   { href: "/settings", label: "Configuracion", icon: Settings },
 ];
 

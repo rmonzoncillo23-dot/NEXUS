@@ -2,12 +2,8 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
-  CheckCircle2,
   Database,
-  Download,
-  FileSpreadsheet,
   LineChart,
-  Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +15,10 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
+  WbsImportWorkspace,
+  type WbsImportRow,
+} from "@/components/wbs/wbs-import-workspace";
+import {
   DEMO_MODE,
   getDemoProject,
   type DemoHealth,
@@ -26,6 +26,11 @@ import {
 } from "@/lib/demo/portfolio-demo-data";
 import { SCurveChart, SCurveContext, SCurveInterpretation } from "@/components/demo/s-curve-chart";
 import { getActiveCompanyId } from "@/lib/companies/active-company";
+import { calculateProjectHealth } from "@/lib/project-controls/health";
+import {
+  calculateProjectSCurve,
+  getProjectSCurveMetrics,
+} from "@/lib/project-controls/s-curve";
 import {
   getFinancialMetrics,
   getHoursMetrics,
@@ -109,22 +114,32 @@ type ControlDimension = {
 
 type WbsRow = {
   activity: string;
+  activityId: string;
   actualFinish: string;
   actualStart: string;
+  discipline: string;
+  durationDays: number;
+  hhActual: number;
+  hhPlanned: number;
   owner: string;
   plannedFinish: string;
   plannedStart: string;
   predecessor: string;
   progress: number;
-  status: "En curso" | "Planificada" | "Atrasada" | "Completada";
+  status: "En curso" | "Planificada" | "Atrasada" | "Completada" | "Critica";
   wbsCode: string;
 };
 
 const demoWbsRows: WbsRow[] = [
   {
     activity: "Movilizacion y habilitacion de faena",
+    activityId: "A-1000",
     actualFinish: "2026-02-12",
     actualStart: "2026-01-20",
+    discipline: "Civil",
+    durationDays: 23,
+    hhActual: 2450,
+    hhPlanned: 2600,
     owner: "PM Construccion",
     plannedFinish: "2026-02-10",
     plannedStart: "2026-01-18",
@@ -135,8 +150,13 @@ const demoWbsRows: WbsRow[] = [
   },
   {
     activity: "Obras civiles fundaciones principales",
+    activityId: "A-2000",
     actualFinish: "-",
     actualStart: "2026-02-16",
+    discipline: "Civil",
+    durationDays: 74,
+    hhActual: 18400,
+    hhPlanned: 17200,
     owner: "Jefe Civil",
     plannedFinish: "2026-04-30",
     plannedStart: "2026-02-15",
@@ -147,20 +167,30 @@ const demoWbsRows: WbsRow[] = [
   },
   {
     activity: "Montaje estructuras y equipos mecanicos",
+    activityId: "A-3000",
     actualFinish: "-",
     actualStart: "2026-04-08",
+    discipline: "Mecanica",
+    durationDays: 110,
+    hhActual: 22100,
+    hhPlanned: 19800,
     owner: "Jefe Mecanico",
     plannedFinish: "2026-07-20",
     plannedStart: "2026-04-01",
     predecessor: "2.0",
     progress: 38,
-    status: "Atrasada",
+    status: "Critica",
     wbsCode: "3.0",
   },
   {
     activity: "Canalizaciones electricas e instrumentacion",
+    activityId: "A-4000",
     actualFinish: "-",
     actualStart: "-",
+    discipline: "Electrica",
+    durationDays: 76,
+    hhActual: 1200,
+    hhPlanned: 14600,
     owner: "Jefe E&I",
     plannedFinish: "2026-08-25",
     plannedStart: "2026-06-10",
@@ -171,8 +201,13 @@ const demoWbsRows: WbsRow[] = [
   },
   {
     activity: "Precomisionamiento y punch list",
+    activityId: "A-5000",
     actualFinish: "-",
     actualStart: "-",
+    discipline: "Comisionamiento",
+    durationDays: 42,
+    hhActual: 0,
+    hhPlanned: 8200,
     owner: "Comisionamiento",
     plannedFinish: "2026-10-12",
     plannedStart: "2026-09-01",
@@ -188,12 +223,22 @@ const wbsImportColumns = [
   "activity_id",
   "activity_name",
   "discipline",
+  "baseline_start",
+  "baseline_finish",
+  "early_start",
+  "early_finish",
+  "late_start",
+  "late_finish",
+  "forecast_start",
+  "forecast_finish",
   "planned_start",
   "planned_finish",
   "actual_start",
   "actual_finish",
-  "planned_duration",
+  "planned_duration_days",
   "physical_progress_percent",
+  "hh_planned",
+  "hh_actual",
   "responsible",
   "status",
   "predecessors",
@@ -206,15 +251,26 @@ const wbsImportColumns = [
 
 const wbsTemplateCsv = [
   wbsImportColumns.join(","),
-  "1.0,A-1000,Movilizacion y habilitacion,Civil,2026-01-18,2026-02-10,2026-01-20,2026-02-12,23,100,PM Construccion,Completada,,,0,,Area Norte,Frente 1",
-  "2.0,A-2000,Fundaciones principales,Civil,2026-02-15,2026-04-30,2026-02-16,,74,72,Jefe Civil,En curso,A-1000,,4,,Area Planta,Frente Civil",
-  "3.0,A-3000,Montaje mecanico,Mecanica,2026-04-01,2026-07-20,2026-04-08,,110,38,Jefe Mecanico,Atrasada,A-2000,,12,Must finish on,Area Chancado,Frente Mecanico",
+  "1.0,A-1000,Movilizacion y habilitacion,Civil,2026-01-18,2026-02-10,2026-01-20,2026-02-12,23,100,2600,2450,PM Construccion,Completada,,,0,,Area Norte,Frente 1",
+  "2.0,A-2000,Fundaciones principales,Civil,2026-02-15,2026-04-30,2026-02-16,,74,72,17200,18400,Jefe Civil,En curso,A-1000,,4,,Area Planta,Frente Civil",
+  "3.0,A-3000,Montaje mecanico,Mecanica,2026-04-01,2026-07-20,2026-04-08,,110,38,19800,22100,Jefe Mecanico,Atrasada,A-2000,,12,Must finish on,Area Chancado,Frente Mecanico",
 ].join("\n");
 
 const wbsTemplateHref = `data:text/csv;charset=utf-8,${encodeURIComponent(wbsTemplateCsv)}`;
 
+const wbsCurveData = [
+  { actual: 4, forecast: null, period: "Ene", planned: 3 },
+  { actual: 10, forecast: null, period: "Feb", planned: 12 },
+  { actual: 22, forecast: null, period: "Mar", planned: 28 },
+  { actual: 38, forecast: 38, period: "Abr", planned: 49 },
+  { actual: null, forecast: 58, period: "May", planned: 68 },
+  { actual: null, forecast: 78, period: "Jun", planned: 84 },
+  { actual: null, forecast: 93, period: "Jul", planned: 95 },
+  { actual: null, forecast: 100, period: "Ago", planned: 100 },
+];
+
 function getWbsDimension(): ControlDimension {
-  const delayed = demoWbsRows.filter((row) => row.status === "Atrasada").length;
+  const delayed = demoWbsRows.filter((row) => row.status === "Atrasada" || row.status === "Critica").length;
   const progress =
     demoWbsRows.reduce((sum, row) => sum + row.progress, 0) / Math.max(demoWbsRows.length, 1);
 
@@ -407,245 +463,97 @@ function DimensionMatrix({ dimensions }: { dimensions: ControlDimension[] }) {
   );
 }
 
-function wbsStatusTone(status: WbsRow["status"]) {
-  if (status === "Atrasada") return "red";
-  if (status === "En curso") return "amber";
-  if (status === "Completada") return "green";
-  return "slate";
+type ProjectWbsActivityRow = {
+  activity_id: string | null;
+  activity_name: string | null;
+  actual_finish: string | null;
+  actual_start: string | null;
+  area: string | null;
+  baseline_finish: string | null;
+  baseline_start: string | null;
+  discipline: string | null;
+  early_finish: string | null;
+  early_start: string | null;
+  forecast_finish: string | null;
+  forecast_start: string | null;
+  front: string | null;
+  hh_actual: number | null;
+  hh_planned: number | null;
+  late_finish: string | null;
+  late_start: string | null;
+  physical_progress_percent: number | null;
+  planned_duration_days: number | null;
+  planned_finish: string | null;
+  planned_start: string | null;
+  predecessors: string | null;
+  responsible: string | null;
+  status: string | null;
+  wbs_code: string | null;
+};
+
+function normalizePersistedStatus(status: string | null, progress: number): WbsImportRow["status"] {
+  const normalized = String(status ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  if (normalized.includes("critic")) return "Critica";
+  if (normalized.includes("atras")) return "Atrasada";
+  if (normalized.includes("complet") || progress >= 100) return "Completada";
+  if (normalized.includes("curso")) return "En curso";
+  return progress > 0 ? "En curso" : "Planificada";
 }
 
-function WbsSection() {
+function mapPersistedWbsRow(row: ProjectWbsActivityRow): WbsImportRow {
+  const progress = Number(row.physical_progress_percent ?? 0);
+
+  return {
+    activity: row.activity_name ?? "Actividad sin nombre",
+    activityId: row.activity_id ?? "",
+    actualFinish: row.actual_finish ?? "-",
+    actualStart: row.actual_start ?? "-",
+    area: row.area ?? undefined,
+    baselineFinish: row.baseline_finish ?? undefined,
+    baselineStart: row.baseline_start ?? undefined,
+    discipline: row.discipline ?? "Sin disciplina",
+    durationDays: Number(row.planned_duration_days ?? 0),
+    earlyFinish: row.early_finish ?? undefined,
+    earlyStart: row.early_start ?? undefined,
+    forecastFinish: row.forecast_finish ?? undefined,
+    forecastStart: row.forecast_start ?? undefined,
+    front: row.front ?? undefined,
+    hhActual: Number(row.hh_actual ?? 0),
+    hhPlanned: Number(row.hh_planned ?? 0),
+    lateFinish: row.late_finish ?? undefined,
+    lateStart: row.late_start ?? undefined,
+    owner: row.responsible ?? "Sin responsable",
+    plannedFinish: row.planned_finish ?? "-",
+    plannedStart: row.planned_start ?? "-",
+    predecessor: row.predecessors ?? "-",
+    progress,
+    status: normalizePersistedStatus(row.status, progress),
+    wbsCode: row.wbs_code ?? "",
+  };
+}
+
+function WbsSection({
+  persistedRows = [],
+  projectId,
+}: {
+  persistedRows?: WbsImportRow[];
+  projectId?: string;
+}) {
   return (
-    <Card className="nexus-control-card nexus-motion-in overflow-hidden" id="wbs">
-      <CardHeader className="border-b border-slate-200 bg-[linear-gradient(135deg,#ffffff_0%,#f8fafc_52%,#dbeafe_100%)]">
-        <div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <CardTitle>Carta Gantt / WBS</CardTitle>
-              <Badge tone="blue">Dimension fija</Badge>
-              <Badge tone="slate">Demo WBS</Badge>
-            </div>
-            <CardDescription className="mt-2">
-              Fundacion visible para planificar actividades, fechas, responsables, avance y predecesoras.
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline">
-              <a download="plantilla-nexus-wbs.csv" href={wbsTemplateHref}>
-                <Download className="h-4 w-4" />
-                Descargar plantilla NEXUS
-              </a>
-            </Button>
-            <Button disabled type="button">
-              Nueva actividad
-            </Button>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        <section className="overflow-hidden rounded-xl border border-slate-300 bg-[radial-gradient(circle_at_15%_0%,rgba(30,64,175,0.16),transparent_24rem),linear-gradient(135deg,#ffffff_0%,#f8fafc_54%,#dbeafe_100%)] shadow-sm">
-          <div className="border-b border-slate-200 p-5">
-            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="blue">Project Controls</Badge>
-                  <Badge tone="slate">Import foundation</Badge>
-                </div>
-                <h3 className="mt-3 text-2xl font-bold tracking-normal text-slate-950">
-                  Importar Planificación
-                </h3>
-                <p className="mt-2 max-w-4xl text-sm font-semibold leading-6 text-slate-600">
-                  NEXUS transforma planificación exportada desde Primavera P6 y MS Project en control operacional inteligente.
-                </p>
-              </div>
-              <Button asChild>
-                <a download="plantilla-nexus-wbs.csv" href={wbsTemplateHref}>
-                  <FileSpreadsheet className="h-4 w-4" />
-                  Descargar plantilla NEXUS
-                </a>
-              </Button>
-            </div>
-          </div>
-
-          <div className="grid gap-4 p-5 xl:grid-cols-3">
-            {[
-              {
-                detail: "Exportaciones XLS/XLSX desde Primavera P6 para lectura operacional.",
-                label: "Primavera P6",
-              },
-              {
-                detail: "Exportaciones Excel desde MS Project para normalizar actividades y fechas.",
-                label: "Microsoft Project",
-              },
-              {
-                detail: "Formato controlado NEXUS para carga rápida y consistente.",
-                label: "Plantilla NEXUS Excel",
-              },
-            ].map((source) => (
-              <div className="rounded-lg border border-slate-300 bg-white/90 p-4 shadow-sm" key={source.label}>
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-md border border-blue-200 bg-blue-50 text-blue-800">
-                    <FileSpreadsheet className="h-5 w-5" />
-                  </div>
-                  <div className="font-bold text-slate-950">{source.label}</div>
-                </div>
-                <p className="mt-3 text-sm font-medium leading-6 text-slate-600">{source.detail}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="grid gap-4 border-t border-slate-200 p-5 xl:grid-cols-3">
-            <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
-              <div className="flex items-center gap-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-800 text-sm font-bold text-white">1</span>
-                <div className="text-sm font-bold uppercase tracking-[0.08em] text-blue-800">Subir archivo Excel</div>
-              </div>
-              <div className="mt-4 rounded-lg border border-dashed border-blue-300 bg-white/80 p-5 text-center">
-                <Upload className="mx-auto h-8 w-8 text-blue-800" />
-                <div className="mt-3 text-sm font-bold text-slate-950">Arrastra XLS/XLSX/CSV</div>
-                <div className="mt-1 text-xs font-semibold text-slate-500">Lectura real se habilitara en el siguiente sprint.</div>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
-              <div className="flex items-center gap-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-950 text-sm font-bold text-white">2</span>
-                <div className="text-sm font-bold uppercase tracking-[0.08em] text-slate-600">Vista previa columnas</div>
-              </div>
-              <div className="mt-4 overflow-hidden rounded-md border border-slate-300">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr>
-                      {["A", "B", "C", "D"].map((column) => (
-                        <th className="px-3 py-2 text-left" key={column}>{column}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="bg-white">
-                      <td className="px-3 py-2 font-semibold">wbs_code</td>
-                      <td className="px-3 py-2 font-semibold">activity_id</td>
-                      <td className="px-3 py-2 font-semibold">activity_name</td>
-                      <td className="px-3 py-2 font-semibold">planned_start</td>
-                    </tr>
-                    <tr className="bg-blue-50/70">
-                      <td className="px-3 py-2">2.0</td>
-                      <td className="px-3 py-2">A-2000</td>
-                      <td className="px-3 py-2">Fundaciones</td>
-                      <td className="px-3 py-2">2026-02-15</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
-              <div className="flex items-center gap-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-950 text-sm font-bold text-white">3</span>
-                <div className="text-sm font-bold uppercase tracking-[0.08em] text-slate-600">Mapping columnas</div>
-              </div>
-              <div className="mt-4 space-y-2">
-                {wbsImportColumns.slice(0, 8).map((column) => (
-                  <div className="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2" key={column}>
-                    <span className="truncate text-xs font-bold text-slate-700">{column}</span>
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="border-t border-slate-200 bg-white/70 p-5">
-            <div className="text-xs font-bold uppercase tracking-[0.08em] text-slate-500">
-              Campos esperados para importación
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {wbsImportColumns.map((column) => (
-                <span
-                  className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm"
-                  key={column}
-                >
-                  {column}
-                </span>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <div className="grid gap-3 md:grid-cols-4">
-          <div className="rounded-md border border-slate-300 bg-white/90 p-4">
-            <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Actividades</div>
-            <div className="mt-1 text-3xl font-bold text-slate-950">{demoWbsRows.length}</div>
-          </div>
-          <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4">
-            <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-700">Completadas</div>
-            <div className="mt-1 text-3xl font-bold text-emerald-800">
-              {demoWbsRows.filter((row) => row.status === "Completada").length}
-            </div>
-          </div>
-          <div className="rounded-md border border-amber-200 bg-amber-50 p-4">
-            <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-amber-700">En curso</div>
-            <div className="mt-1 text-3xl font-bold text-amber-800">
-              {demoWbsRows.filter((row) => row.status === "En curso").length}
-            </div>
-          </div>
-          <div className="rounded-md border border-red-200 bg-red-50 p-4">
-            <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-red-700">Atrasadas</div>
-            <div className="mt-1 text-3xl font-bold text-red-800">
-              {demoWbsRows.filter((row) => row.status === "Atrasada").length}
-            </div>
-          </div>
-        </div>
-
-        <div className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
-          <table className="w-full text-sm">
-            <thead>
-              <tr>
-                <th className="px-4 py-3 text-left">WBS code</th>
-                <th className="px-4 py-3 text-left">Actividad</th>
-                <th className="px-4 py-3 text-left">Inicio plan</th>
-                <th className="px-4 py-3 text-left">Fin plan</th>
-                <th className="px-4 py-3 text-left">Avance</th>
-                <th className="px-4 py-3 text-left">Estado</th>
-                <th className="px-4 py-3 text-left">Responsable</th>
-                <th className="px-4 py-3 text-left">Predecesora</th>
-              </tr>
-            </thead>
-            <tbody>
-              {demoWbsRows.map((row) => (
-                <tr className="bg-white transition-colors hover:bg-blue-50/70" key={row.wbsCode}>
-                  <td className="px-4 py-3 font-bold text-slate-950">{row.wbsCode}</td>
-                  <td className="max-w-[260px] px-4 py-3">
-                    <div className="truncate font-semibold text-slate-950">{row.activity}</div>
-                    <div className="text-xs font-medium text-slate-500">
-                      Real: {row.actualStart} / {row.actualFinish}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 font-medium text-slate-700">{row.plannedStart}</td>
-                  <td className="px-4 py-3 font-medium text-slate-700">{row.plannedFinish}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex min-w-[120px] items-center gap-2">
-                      <div className="h-2 flex-1 rounded-full bg-slate-200">
-                        <div className="h-2 rounded-full bg-blue-800" style={{ width: `${row.progress}%` }} />
-                      </div>
-                      <span className="text-xs font-bold text-slate-700">{row.progress}%</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge tone={wbsStatusTone(row.status)}>{row.status}</Badge>
-                  </td>
-                  <td className="px-4 py-3 font-medium text-slate-700">{row.owner}</td>
-                  <td className="px-4 py-3 font-medium text-slate-700">{row.predecessor}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
+    <WbsImportWorkspace
+      demoCurveData={wbsCurveData}
+      demoRows={demoWbsRows}
+      importColumns={wbsImportColumns}
+      persistedRows={persistedRows}
+      projectId={projectId}
+      templateHref={wbsTemplateHref}
+    />
   );
 }
-
 function RealCurve({ rows }: { rows: PhysicalProgressRow[] }) {
   if (rows.length === 0) {
     return (
@@ -830,7 +738,7 @@ function DemoControlTower({ project }: { project: DemoPortfolioProject }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline"><Link href="/dashboard"><ArrowLeft className="h-4 w-4" /> Dashboard</Link></Button>
-            <Button asChild><Link href={`/projects/${project.id}/control`}><Database className="h-4 w-4" /> Cargar datos</Link></Button>
+            <Button asChild><Link href={`/carga-avance?project=${project.id}`}><Database className="h-4 w-4" /> Cargar avance</Link></Button>
           </div>
         </div>
       </section>
@@ -883,11 +791,35 @@ export default async function ProjectControlTowerPage({ params }: ControlTowerPa
   }
 
   const control = await getProjectControlData(projectId, companyId);
+  const { data: persistedWbsRows } = await supabase
+    .from("project_wbs_activities")
+    .select("wbs_code,activity_id,activity_name,discipline,baseline_start,baseline_finish,early_start,early_finish,late_start,late_finish,forecast_start,forecast_finish,planned_start,planned_finish,actual_start,actual_finish,planned_duration_days,physical_progress_percent,hh_planned,hh_actual,responsible,status,predecessors,area,front")
+    .eq("company_id", companyId)
+    .eq("project_id", projectId)
+    .order("wbs_code", { ascending: true })
+    .order("activity_id", { ascending: true });
+  const mappedPersistedWbsRows = ((persistedWbsRows ?? []) as ProjectWbsActivityRow[]).map(mapPersistedWbsRow);
   const latestPhysical = getLatestPhysicalProgress(control.physical);
   const latestFinancial = getLatestFinancialControl(control.financial);
   const financialMetrics = getFinancialMetrics(latestFinancial);
   const hoursMetrics = getHoursMetrics(control.hours);
-  const health = healthFromMetrics({
+  const wbsCurve = calculateProjectSCurve(mappedPersistedWbsRows);
+  const wbsMetrics = getProjectSCurveMetrics(mappedPersistedWbsRows, wbsCurve);
+  const wbsHealth =
+    mappedPersistedWbsRows.length > 0
+      ? calculateProjectHealth({
+          actualProgress: wbsMetrics.actualProgress,
+          cpi: wbsMetrics.cpi,
+          delayedActivities: mappedPersistedWbsRows.filter((row) => row.status === "Atrasada" || row.status === "Critica").length,
+          forecastCompletion: wbsMetrics.forecast,
+          hhActual: mappedPersistedWbsRows.reduce((sum, row) => sum + row.hhActual, 0),
+          hhPlanned: mappedPersistedWbsRows.reduce((sum, row) => sum + row.hhPlanned, 0),
+          plannedProgress: wbsMetrics.plannedProgress,
+          spi: wbsMetrics.spi,
+          totalActivities: mappedPersistedWbsRows.length,
+        })
+      : null;
+  const health = wbsHealth?.health ?? healthFromMetrics({
     cpi: financialMetrics.cpi,
     issues: control.issues.length,
     spi: financialMetrics.spi,
@@ -1028,6 +960,7 @@ export default async function ProjectControlTowerPage({ params }: ControlTowerPa
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-xs font-bold uppercase tracking-[0.08em] text-blue-800">Torre de Control</p>
               <HealthBadge health={health} />
+              {wbsHealth ? <Badge tone={wbsHealth.health === "Critico" ? "red" : wbsHealth.health === "Atencion" ? "amber" : "green"}>{wbsHealth.score}/100 · {wbsHealth.trend}</Badge> : null}
             </div>
             <h1 className="mt-3 text-3xl font-bold tracking-normal text-slate-950 md:text-5xl">{project.name}</h1>
             <p className="mt-2 text-sm font-medium text-slate-600">{project.client_name ?? "Mandante sin registrar"} · {project.code}</p>
@@ -1035,14 +968,14 @@ export default async function ProjectControlTowerPage({ params }: ControlTowerPa
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline"><Link href="/dashboard"><ArrowLeft className="h-4 w-4" /> Dashboard</Link></Button>
             <Button asChild variant="outline"><Link href={`/projects/${projectId}`}>Admin proyecto</Link></Button>
-            <Button asChild><Link href={`/projects/${projectId}/control`}><Database className="h-4 w-4" /> Cargar datos</Link></Button>
+            <Button asChild><Link href={`/carga-avance?project=${projectId}`}><Database className="h-4 w-4" /> Cargar avance</Link></Button>
           </div>
         </div>
       </section>
 
       <OperationalCore dimensions={dimensions} health={health} projectName={project.name} />
       <DimensionMatrix dimensions={dimensions} />
-      <WbsSection />
+      <WbsSection persistedRows={mappedPersistedWbsRows} projectId={projectId} />
 
       <section className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Card className="nexus-motion-in nexus-s-curve-shell overflow-hidden">

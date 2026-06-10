@@ -4,6 +4,7 @@ import {
   BarChart3,
   BriefcaseBusiness,
   CircleDollarSign,
+  Lightbulb,
   ShieldAlert,
   Target,
   TrendingUp,
@@ -23,6 +24,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { DEMO_MODE, demoPortfolioProjects, type DemoHealth } from "@/lib/demo/portfolio-demo-data";
+import { calculateProjectHealth } from "@/lib/project-controls/health";
 
 function formatMoney(value: number) {
   return new Intl.NumberFormat("es-CL", {
@@ -107,7 +109,26 @@ function AlertPill({
 }
 
 export default function DashboardPage() {
-  const projects = demoPortfolioProjects;
+  const projects = demoPortfolioProjects.map((project) => {
+    const forecast = project.curve.at(-1)?.forecast ?? project.actualProgress;
+    const healthScore = calculateProjectHealth({
+      actualProgress: project.actualProgress,
+      cpi: project.cpi,
+      delayedActivities: project.criticalDeviations + (project.openIssues > 10 ? 10 : 0),
+      forecastCompletion: forecast,
+      hhActual: project.actualHours,
+      hhPlanned: project.plannedHours,
+      plannedProgress: project.plannedProgress,
+      spi: project.spi,
+      totalActivities: 40,
+    });
+
+    return {
+      ...project,
+      health: healthScore.health,
+      healthScore,
+    };
+  });
   const financialProjects: FinancialChartProject[] = projects.map((project) => ({
     ac: project.ac,
     bac: project.bac,
@@ -201,6 +222,53 @@ export default function DashboardPage() {
 
       <FinancialDashboardCharts demo projects={financialProjects} />
 
+      <Card className="nexus-control-card overflow-hidden">
+        <CardHeader className="border-b border-slate-200 bg-[linear-gradient(135deg,#ffffff_0%,#f8fafc_52%,#dbeafe_100%)]">
+          <div className="flex items-center gap-2">
+            <Lightbulb className="h-5 w-5 text-blue-800" />
+            <CardTitle>NEXUS Intelligence</CardTitle>
+          </div>
+          <CardDescription>
+            Recomendaciones ejecutivas demo para priorizar decisiones de portafolio.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {[
+              {
+                detail: `${forecastDelayProjects.length} proyectos requieren plan de recuperación y revisión de ruta de compromiso.`,
+                label: "Recuperación de plazo",
+                tone: "border-amber-200 bg-amber-50 text-amber-800",
+              },
+              {
+                detail: `${projects.filter((project) => project.vac < 0).length} proyectos con VAC negativo deben revisar EAC y contingencias.`,
+                label: "Revisión EAC",
+                tone: "border-red-200 bg-red-50 text-red-700",
+              },
+              {
+                detail: `${criticalProjects.length} proyectos críticos concentran desviaciones, QC e issues ejecutivos.`,
+                label: "Riesgos críticos",
+                tone: "border-red-200 bg-red-50 text-red-700",
+              },
+              {
+                detail: `${projects.filter((project) => project.actualHours > project.plannedHours).length} proyectos presentan sobreconsumo HH frente al plan.`,
+                label: "Sobreconsumo HH",
+                tone: "border-blue-200 bg-blue-50 text-blue-800",
+              },
+            ].map((item) => (
+              <div className={`rounded-xl border p-4 shadow-sm ${item.tone}`} key={item.label}>
+                <div className="text-xs font-bold uppercase tracking-[0.08em] opacity-80">
+                  {item.label}
+                </div>
+                <p className="mt-3 text-sm font-semibold leading-6 text-slate-700">
+                  {item.detail}
+                </p>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
       <section className="grid gap-5 xl:grid-cols-[1.05fr_0.95fr]">
         <Card className="nexus-control-card overflow-hidden">
           <CardHeader className="border-b border-slate-200 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)]">
@@ -220,7 +288,7 @@ export default function DashboardPage() {
               return (
                 <Link
                   className="block rounded-lg border border-slate-300 bg-white px-4 py-3 shadow-sm transition-all hover:-translate-y-px hover:border-blue-300 hover:bg-blue-50"
-                  href={`/projects/${project.id}/control-tower`}
+                  href={`/portfolio?project=${project.id}`}
                   key={project.id}
                 >
                   <div className="grid gap-3 lg:grid-cols-[1fr_72px_72px_96px_104px_70px] lg:items-center">
@@ -248,7 +316,7 @@ export default function DashboardPage() {
           <CardHeader>
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-700" />
-              <CardTitle>Alertas ejecutivas</CardTitle>
+              <CardTitle>Riesgos y Alertas Ejecutivas</CardTitle>
             </div>
             <CardDescription>
               Semáforo corporativo de costo, plazo, calidad, forecast e issues.
@@ -258,7 +326,7 @@ export default function DashboardPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <AlertPill label="SPI bajo" tone={lowSpiProjects.length > 0 ? "red" : "green"} value={lowSpiProjects.length} />
               <AlertPill label="CPI bajo" tone={lowCpiProjects.length > 0 ? "red" : "green"} value={lowCpiProjects.length} />
-              <AlertPill label="QC críticos" tone={criticalQc > 0 ? "amber" : "green"} value={criticalQc} />
+              <AlertPill label="QC vencidos" tone={criticalQc > 0 ? "amber" : "green"} value={criticalQc} />
               <AlertPill label="Forecast atraso" tone={forecastDelayProjects.length > 0 ? "amber" : "green"} value={forecastDelayProjects.length} />
               <div className="sm:col-span-2">
                 <AlertPill label="Issues críticos" tone={criticalIssues > 0 ? "red" : "green"} value={criticalIssues} />
@@ -303,7 +371,7 @@ export default function DashboardPage() {
             <p className="mt-2 max-w-4xl text-sm font-medium leading-6 text-slate-300">
               {totalIssues} issues abiertos, {criticalProjects.length} proyectos críticos,
               forecast promedio {forecastAverage.toFixed(0)}% y VAC acumulado {formatMoney(totalVac)}.
-              El detalle comparativo vive en Portfolio y la carga operacional en Torre de Control.
+              El detalle comparativo y la carga operacional viven en Portfolio.
             </p>
           </div>
           <Button asChild className="w-full">

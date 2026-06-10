@@ -58,7 +58,7 @@ export default function SettingsPage() {
           Administración NEXUS
         </h1>
         <p className="mt-2 max-w-3xl text-sm font-medium text-slate-600">
-          Crear y mantener proyectos, UDS asociadas, empresa, usuarios y roles. La operación diaria vive en Torre de Control.
+          Crear y mantener proyectos, UDS asociadas, empresa, usuarios y roles. La operación diaria vive en Portfolio.
         </p>
       </section>
 

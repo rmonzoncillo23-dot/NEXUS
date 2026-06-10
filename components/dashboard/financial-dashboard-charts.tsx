@@ -115,7 +115,7 @@ export function FinancialDashboardCharts({
         <CardHeader className="border-b border-slate-200 bg-[linear-gradient(135deg,#ffffff_0%,#f8fafc_50%,#dbeafe_100%)]">
           <div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
             <div>
-              <CardTitle>Resumen financiero del portafolio</CardTitle>
+          <CardTitle>Resumen Financiero del Portafolio</CardTitle>
               <CardDescription>
                 BAC, EAC, AC, EV y VAC con tendencia ejecutiva.
               </CardDescription>
@@ -151,7 +151,7 @@ export function FinancialDashboardCharts({
 
       <Card className="nexus-control-card overflow-hidden">
         <CardHeader className="border-b border-slate-200">
-          <CardTitle>Graficos ejecutivos</CardTitle>
+          <CardTitle>Analisis Financiero</CardTitle>
           <CardDescription>
             Salud del portafolio, BAC vs EAC, PV / EV / AC y top VAC negativos.
           </CardDescription>

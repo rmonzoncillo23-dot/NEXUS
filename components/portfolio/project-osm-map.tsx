@@ -77,7 +77,7 @@ function buildMapProjects({
       client: project.client_name ?? "Mandante sin registrar",
       cpi: "S/I",
       health: "Saludable",
-      href: `/projects/${project.id}/control-tower`,
+      href: `/portfolio?project=${project.id}`,
       id: project.id,
       lat: location.lat,
       lng: location.lng,
@@ -95,7 +95,7 @@ function buildMapProjects({
       client: project.client,
       cpi: project.cpi.toFixed(2),
       health: project.health,
-      href: `/projects/${project.id}/control-tower`,
+      href: `/portfolio?project=${project.id}`,
       id: project.id,
       lat: location.lat,
       lng: location.lng,
@@ -164,7 +164,7 @@ export function ProjectOsmMap({
                   className="inline-flex w-full items-center justify-center rounded-md bg-blue-800 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-blue-900"
                   href={project.href}
                 >
-                  Abrir Torre de Control
+                  Seleccionar proyecto
                 </Link>
               </div>
             </Popup>
